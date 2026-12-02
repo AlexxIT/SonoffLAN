@@ -248,6 +248,12 @@ DATA_ERROR = {0: "online", 503: "offline", 504: "timeout", None: "unknown"}
 
 APP = ["R8Oq3y0eSZSYdKccHlrQzT1ACCOUT9Gv"]
 
+# eWeLink access tokens expire after 30 days, but the cloud only checks them
+# when the websocket (re)connects, so renew well before that
+AUTH_RENEW_AGE = 20 * 24 * 3600
+AUTH_RENEW_CHECK_INTERVAL = 6 * 3600
+RELOGIN_MIN_INTERVAL = 15 * 60
+
 
 class AuthError(Exception):
     pass
@@ -299,6 +305,7 @@ def sign(msg: bytes) -> bytes:
 
 class XRegistryCloud(ResponseWaiter, XRegistryBase):
     auth: dict | None = None
+    auth_ts: float = 0
     devices: dict[str, dict] = None
     last_ts: float = 0
     last_ui_active: float = 0
@@ -306,6 +313,7 @@ class XRegistryCloud(ResponseWaiter, XRegistryBase):
     region: str = None
 
     task: asyncio.Task | None = None
+    renew_task: asyncio.Task | None = None
     ws: ClientWebSocketResponse = None
 
     @property
@@ -372,6 +380,7 @@ class XRegistryCloud(ResponseWaiter, XRegistryBase):
 
         self.auth = resp["data"]
         self.auth["appid"] = APP[0]
+        self.auth_ts = time.time()
 
         return True
 
@@ -387,6 +396,7 @@ class XRegistryCloud(ResponseWaiter, XRegistryBase):
         self.auth = resp["data"]
         self.auth["at"] = token
         self.auth["appid"] = APP[0]
+        self.auth_ts = time.time()
 
         return True
 
@@ -492,13 +502,35 @@ class XRegistryCloud(ResponseWaiter, XRegistryBase):
 
     def start(self, **kwargs):
         self.task = asyncio.create_task(self.run_forever(**kwargs))
+        self.renew_task = asyncio.create_task(self.renew_auth_forever(**kwargs))
 
     async def stop(self):
         if self.task:
             self.task.cancel()
             self.task = None
+        if self.renew_task:
+            self.renew_task.cancel()
+            self.renew_task = None
 
         self.set_online(None)
+
+    async def renew_auth_forever(self, **kwargs):
+        while not self.session.closed:
+            await asyncio.sleep(AUTH_RENEW_CHECK_INTERVAL)
+            if not self.auth or time.time() - self.auth_ts < AUTH_RENEW_AGE:
+                continue
+
+            age_days = (time.time() - self.auth_ts) / 86400
+            region = self.region
+            try:
+                await self.login(**kwargs)
+                _LOGGER.debug(
+                    f"Cloud login renewed, old token was {age_days:.0f} days old"
+                )
+            except Exception as e:
+                # login resets the region before it asks the cloud
+                self.region = region
+                _LOGGER.warning(f"Cloud login renew failed: {repr(e)}")
 
     def set_online(self, value: bool = None):
         _LOGGER.debug(f"CLOUD change state old={self.online}, new={value}")
@@ -582,7 +614,10 @@ class XRegistryCloud(ResponseWaiter, XRegistryBase):
                         "You logged in from another place, read more "
                         "https://github.com/AlexxIT/SonoffLAN#configuration"
                     )
-                    # self.auth = None
+                    # an expired token gets the same 406: drop it so run_forever
+                    # logs in again, rate limited in case another place is real
+                    if time.time() - self.auth_ts > RELOGIN_MIN_INTERVAL:
+                        self.auth = None
                     return False
 
                 raise Exception(resp)
