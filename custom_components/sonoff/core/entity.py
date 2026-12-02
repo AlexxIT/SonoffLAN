@@ -89,19 +89,28 @@ class XEntity(Entity):
         deviceid: str = device["deviceid"]
         params: dict = device["params"]
 
+        # Build the device info in one go: since HA 2026.12 DeviceInfo is a
+        # dataclass and setting keys after creation is deprecated (2027.12).
+        extra_info = {}
+
+        if hw_version := device.get("extra", {}).get("uiid"):
+            extra_info["hw_version"] = str(hw_version)
+
+        if mac := params.get("staMac"):
+            extra_info["connections"] = {(CONNECTION_NETWORK_MAC, mac)}
+
+        parent = device.get("parent")
+        if parent and (via_device_id := get_via_device_id(parent["deviceid"])):
+            extra_info["via_device_id"] = via_device_id
+
         self._attr_device_info = DeviceInfo(
             identifiers={(DOMAIN, deviceid)},
             manufacturer=device.get("brandName"),
             model=device.get("productModel"),
             name=device["name"],
             sw_version=params.get("fwVersion"),
+            **extra_info,
         )
-
-        if hw_version := device.get("extra", {}).get("uiid"):
-            self._attr_device_info["hw_version"] = str(hw_version)
-
-        if mac := params.get("staMac"):
-            self._attr_device_info["connections"] = {(CONNECTION_NETWORK_MAC, mac)}
 
         try:
             self.internal_update(None if self.event else params)
@@ -110,9 +119,7 @@ class XEntity(Entity):
 
         ewelink.dispatcher_connect(deviceid, self.internal_update)
 
-        if parent := device.get("parent"):
-            if via_device_id := get_via_device_id(parent["deviceid"]):
-                self._attr_device_info["via_device_id"] = via_device_id
+        if parent:
             ewelink.dispatcher_connect(parent["deviceid"], self.internal_parent_update)
 
     @property
