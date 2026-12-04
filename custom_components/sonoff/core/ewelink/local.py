@@ -12,17 +12,73 @@ import ipaddress
 import json
 import logging
 import os
+import secrets
+import socket
 
 import aiohttp
 from aiohttp import ContentTypeError
 from cryptography.hazmat.primitives import padding
 from cryptography.hazmat.primitives.ciphers import Cipher, algorithms, modes
-from zeroconf import ServiceStateChange, Zeroconf
+from zeroconf import (
+    DNSIncoming,
+    DNSOutgoing,
+    DNSQuestion,
+    DNSText,
+    ServiceInfo,
+    ServiceStateChange,
+    Zeroconf,
+)
 from zeroconf.asyncio import AsyncServiceBrowser, AsyncServiceInfo
 
 from .base import SIGNAL_CONNECTED, SIGNAL_UPDATE, XDevice, XRegistryBase
 
 _LOGGER = logging.getLogger(__name__)
+EWELINK_SERVICE = "_ewelink._tcp.local."
+# Plain DNS values (RFC 1035), zeroconf only exposes them as private names
+DNS_FLAGS_QUERY = 0x0000
+DNS_TYPE_TXT = 16
+DNS_CLASS_IN = 1
+
+
+async def _query_txt(host: str, deviceid: str, port: int = 5353) -> dict:
+    """Request a fresh TXT reply from this peer, without the discovery cache."""
+    name = f"eWeLink_{deviceid}.{EWELINK_SERVICE}"
+    txid = secrets.randbelow(65535) + 1
+    query = DNSOutgoing(DNS_FLAGS_QUERY, False, txid)
+    query.add_question(DNSQuestion(name, DNS_TYPE_TXT, DNS_CLASS_IN))
+    loop = asyncio.get_running_loop()
+    # An ephemeral source port requests a legacy unicast reply with our ID.
+    with socket.socket(socket.AF_INET, socket.SOCK_DGRAM) as sock:
+        sock.setblocking(False)
+        await loop.sock_connect(sock, (str(ipaddress.IPv4Address(host)), port))
+        await loop.sock_sendall(sock, query.packets()[0])
+        while True:
+            reply = DNSIncoming(await loop.sock_recv(sock, 65535))
+            if not (reply.valid and reply.is_response() and reply.id == txid):
+                continue
+            # older zeroconf (0.47 in HA 2023.2) has a list here, newer a method
+            answers = reply.answers
+            if callable(answers):
+                answers = answers()
+            for record in answers:
+                if not (
+                    isinstance(record, DNSText)
+                    and record.ttl > 0
+                    and record.name.lower() == name.lower()
+                ):
+                    continue
+                props = ServiceInfo(
+                    EWELINK_SERVICE, name, properties=record.text
+                ).properties
+                if (
+                    props.get(b"id") == deviceid.encode()
+                    and props.get(b"encrypt") == b"true"
+                ):
+                    return {
+                        k.decode(): v.decode()
+                        for k, v in props.items()
+                        if v is not None
+                    }
 
 
 def encrypt(payload: dict, devicekey: str):
@@ -128,7 +184,10 @@ class XRegistryLocal(XRegistryBase):
 
     def _handler3(self, deviceid: str, host: str | None, data: dict):
         """Step 3. Process new data from device."""
+        self.dispatcher_send(SIGNAL_UPDATE, self._service_message(deviceid, host, data))
 
+    @staticmethod
+    def _service_message(deviceid: str, host: str | None, data: dict) -> dict:
         raw = "".join([data[f"data{i}"] for i in range(1, 5, 1) if f"data{i}" in data])
 
         msg = {
@@ -147,7 +206,35 @@ class XRegistryLocal(XRegistryBase):
         elif raw:  # no data field from zbbridgeu
             msg["params"] = json.loads(raw)
 
+        return msg
+
+    async def _probe_state(self, device: XDevice, timeout: float) -> str:
+        log = f"{device['deviceid']} => Local4 | {device.get('host')} | mDNS TXT"
+        try:
+            props = await asyncio.wait_for(
+                _query_txt(device["host"].split(":")[0], device["deviceid"]),
+                min(timeout, 2),
+            )
+            msg = self._service_message(device["deviceid"], None, props)
+            params = self.decrypt_msg(msg, device["devicekey"])
+            if not isinstance(params, dict) or not any(
+                isinstance(channel, dict)
+                and channel.get("outlet") == 0
+                and channel.get("switch") in ("on", "off")
+                for channel in params.get("switches", [])
+            ):
+                _LOGGER.debug(f"{log} !! No relay state in reply")
+                return "error"
+        except asyncio.TimeoutError:
+            _LOGGER.debug(f"{log} !! Timeout")
+            return "timeout"
+        except (OSError, KeyError, TypeError, ValueError) as e:
+            _LOGGER.debug(f"{log} !! Error: {e!r}")
+            return "error"
+
+        # Use the normal encrypted update path, including entity availability.
         self.dispatcher_send(SIGNAL_UPDATE, msg)
+        return "online"
 
     async def send(
         self,
@@ -160,6 +247,14 @@ class XRegistryLocal(XRegistryBase):
     ):
         # known commands for DIY: switch, startup, pulse, sledonline
         # other commands: switch, switches, transmit, dimmable, light, fan
+
+        if (
+            not params
+            and command in (None, "getState")
+            and device.get("lan_state_probe") == "mdns"
+            and device.get("productModel") == "WS01TPF-E"
+        ):
+            return await self._probe_state(device, timeout)
 
         # If the command is empty, we try to retrieve it from the parameters
         if command is None:

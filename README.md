@@ -225,6 +225,13 @@ sonoff:
       devicekey: xxx  # optional encription key (downloaded automatically from the cloud)
 ```
 
+For an Orb **WS01TPF-E** that stops responding to the HTTP `getState` probe,
+set `lan_state_probe: mdns` on that device and set `host` to its reserved IPv4
+address. The integration then reads the encrypted relay state via a fresh
+unicast DNS-SD TXT query (UDP 5353). It does not toggle the relay to test it.
+Normal switch commands, entity IDs and other devices are unchanged. Removing
+the option and restarting Home Assistant restores the default probe.
+
 ### Custom sensors
 
 If you want some additional device attributes as sensors:

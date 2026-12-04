@@ -23,6 +23,7 @@ class XDevice(TypedDict, total=False):
     local: Optional[bool]  # required for local
     localtype: Optional[str]  # exist for local DIY device type
     host: Optional[str]  # required for local
+    lan_state_probe: str  # optional per-device availability probe
     devicekey: Optional[str]  # required for encrypted local devices (not DIY)
 
     params_bulk: Optional[dict]  # helper for send_bulk commands
