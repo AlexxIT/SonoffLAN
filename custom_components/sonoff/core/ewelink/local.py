@@ -29,20 +29,23 @@ from zeroconf import (
     Zeroconf,
 )
 from zeroconf.asyncio import AsyncServiceBrowser, AsyncServiceInfo
-from zeroconf.const import _CLASS_IN, _FLAGS_QR_QUERY, _TYPE_TXT
 
 from .base import SIGNAL_CONNECTED, SIGNAL_UPDATE, XDevice, XRegistryBase
 
 _LOGGER = logging.getLogger(__name__)
 EWELINK_SERVICE = "_ewelink._tcp.local."
+# Plain DNS values (RFC 1035), zeroconf only exposes them as private names
+DNS_FLAGS_QUERY = 0x0000
+DNS_TYPE_TXT = 16
+DNS_CLASS_IN = 1
 
 
 async def _query_txt(host: str, deviceid: str, port: int = 5353) -> dict:
     """Request a fresh TXT reply from this peer, without the discovery cache."""
     name = f"eWeLink_{deviceid}.{EWELINK_SERVICE}"
     txid = secrets.randbelow(65535) + 1
-    query = DNSOutgoing(_FLAGS_QR_QUERY, False, txid)
-    query.add_question(DNSQuestion(name, _TYPE_TXT, _CLASS_IN))
+    query = DNSOutgoing(DNS_FLAGS_QUERY, False, txid)
+    query.add_question(DNSQuestion(name, DNS_TYPE_TXT, DNS_CLASS_IN))
     loop = asyncio.get_running_loop()
     # An ephemeral source port requests a legacy unicast reply with our ID.
     with socket.socket(socket.AF_INET, socket.SOCK_DGRAM) as sock:
@@ -53,7 +56,11 @@ async def _query_txt(host: str, deviceid: str, port: int = 5353) -> dict:
             reply = DNSIncoming(await loop.sock_recv(sock, 65535))
             if not (reply.valid and reply.is_response() and reply.id == txid):
                 continue
-            for record in reply.answers():
+            # older zeroconf (0.47 in HA 2023.2) has a list here, newer a method
+            answers = reply.answers
+            if callable(answers):
+                answers = answers()
+            for record in answers:
                 if not (
                     isinstance(record, DNSText)
                     and record.ttl > 0
@@ -63,9 +70,14 @@ async def _query_txt(host: str, deviceid: str, port: int = 5353) -> dict:
                 props = ServiceInfo(
                     EWELINK_SERVICE, name, properties=record.text
                 ).properties
-                if (props.get(b"id"), props.get(b"encrypt")) == (deviceid.encode(), b"true"):
+                if (
+                    props.get(b"id") == deviceid.encode()
+                    and props.get(b"encrypt") == b"true"
+                ):
                     return {
-                        k.decode(): v.decode() for k, v in props.items() if v is not None
+                        k.decode(): v.decode()
+                        for k, v in props.items()
+                        if v is not None
                     }
 
 
@@ -200,6 +212,7 @@ class XRegistryLocal(XRegistryBase):
         return msg
 
     async def _probe_state(self, device: XDevice, timeout: float) -> str:
+        log = f"{device['deviceid']} => Local4 | {device.get('host')} | mDNS TXT"
         try:
             props = await asyncio.wait_for(
                 _query_txt(device["host"].split(":")[0], device["deviceid"]),
@@ -213,10 +226,13 @@ class XRegistryLocal(XRegistryBase):
                 and channel.get("switch") in ("on", "off")
                 for channel in params.get("switches", [])
             ):
+                _LOGGER.debug(f"{log} !! No relay state in reply")
                 return "error"
         except asyncio.TimeoutError:
+            _LOGGER.debug(f"{log} !! Timeout")
             return "timeout"
-        except (OSError, KeyError, TypeError, ValueError):
+        except (OSError, KeyError, TypeError, ValueError) as e:
+            _LOGGER.debug(f"{log} !! Error: {e!r}")
             return "error"
 
         # Use the normal encrypted update path, including entity availability.
