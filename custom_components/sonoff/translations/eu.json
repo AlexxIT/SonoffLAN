@@ -1,0 +1,40 @@
+{
+  "config": {
+    "abort": {
+      "reauth_successful": "Berriro autentifikatu da behar bezala"
+    },
+    "error": {
+      "exists": "Kontu hau dagoeneko konfiguratuta dago",
+      "template": "{error}"
+    },
+    "step": {
+      "user": {
+        "description": "Idatzi zure [eWeLink kontuaren]({ewelink_url}) kredentzialak",
+        "data": {
+          "username": "Helbide elektronikoa edo telefonoa (DIY modurako, edozein erabil daiteke)",
+          "password": "Pasahitza (utzi hutsik DIY modurako)",
+          "country_code": "Herrialde-kodea (utzi hutsik automatikoki hautatzeko)"
+        }
+      }
+    }
+  },
+  "options": {
+    "step": {
+      "init": {
+        "data": {
+          "mode": "Modua (erabiltzaile gehienentzat auto gomendatzen da)",
+          "homes": "Etxeak (utzi hutsik mugikorreko aplikazioko etxe aktiborako)",
+          "debug": "Arazketa-orria (esteka jakinarazpenean eta erregistroan)"
+        }
+      }
+    }
+  },
+  "system_health": {
+    "info": {
+      "version": "Bertsioa",
+      "cloud_online": "Konektatutako hodeiko gailuak",
+      "local_online": "Konektatutako gailu lokalak",
+      "debug": "Arazketa-orria"
+    }
+  }
+}
