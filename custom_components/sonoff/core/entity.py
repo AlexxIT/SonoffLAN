@@ -72,7 +72,7 @@ class XEntity(Entity):
             self._attr_unique_id = f"{device['deviceid']}_{self.uid}"
 
             if not self.uid.isdigit():
-                if self.uid in  ENTITY_CATEGORIES and not self.entity_category:
+                if self.uid in ENTITY_CATEGORIES and not self.entity_category:
                     self._attr_entity_category = ENTITY_CATEGORIES.get(self.uid)
                 if self.uid in ICONS and not self.icon:
                     self._attr_icon = ICONS.get(self.uid)
@@ -98,10 +98,10 @@ class XEntity(Entity):
         )
 
         if hw_version := device.get("extra", {}).get("uiid"):
-            self._attr_device_info["hw_version"] = str(hw_version)
+            self._attr_device_info.hw_version = str(hw_version)
 
         if mac := params.get("staMac"):
-            self._attr_device_info["connections"] = {(CONNECTION_NETWORK_MAC, mac)}
+            self._attr_device_info.connections = {(CONNECTION_NETWORK_MAC, mac)}
 
         try:
             self.internal_update(None if self.event else params)
@@ -112,7 +112,7 @@ class XEntity(Entity):
 
         if parent := device.get("parent"):
             if via_device_id := get_via_device_id(parent["deviceid"]):
-                self._attr_device_info["via_device_id"] = via_device_id
+                self._attr_device_info.via_device_id = via_device_id
             ewelink.dispatcher_connect(parent["deviceid"], self.internal_parent_update)
 
     @property
