@@ -299,10 +299,12 @@ class XRegistry(XRegistryBase):
         else:
             device["params"] = params
 
-        # we can get data from device, but without host
-        if "host" in msg and device.get("host") != msg["host"]:
-            # params for custom sensor
-            device["host"] = params["host"] = msg["host"]
+        if "host" in msg:
+            # Keep an explicit host even when mDNS advertises another address.
+            devices = (self.config or {}).get("devices", {})
+            host = devices.get(mainid, {}).get("host") or msg["host"]
+            if device.get("host") != host:
+                device["host"] = params["host"] = host
             device["localtype"] = msg["localtype"]
 
         if "host" in device:

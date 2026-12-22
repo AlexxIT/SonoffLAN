@@ -150,3 +150,21 @@ def test_send_returns_status():
     assert loop.run_until_complete(reg.send(device, {"getHoursKwh": {}})) is None
 
     loop.close()
+
+
+def test_local_update_configured_host():
+    registry = XRegistry(None)
+    host = "192.0.2.1"
+    registry.config = {"devices": {DEVICEID: {"host": host}}}
+    device = registry.devices[DEVICEID] = {"host": host, "params": {}}
+    msg = {"deviceid": DEVICEID, "localtype": "plug", "host": "plug.local:8081"}
+
+    registry.local_update({**msg, "params": {"power": 0}})
+    assert device["host"] == host
+    assert device["localtype"] == "plug"
+    assert device["params"]["power"] == 0
+    assert device["local"]
+
+    registry.config = {"devices": {}}
+    registry.local_update({**msg, "params": {"power": 1}})
+    assert device["host"] == msg["host"]
