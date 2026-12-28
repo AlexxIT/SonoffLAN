@@ -1,0 +1,40 @@
+{
+  "config": {
+    "abort": {
+      "reauth_successful": "Opnieuw aanmelden is gelukt"
+    },
+    "error": {
+      "exists": "Dit account is al geconfigureerd",
+      "template": "{error}"
+    },
+    "step": {
+      "user": {
+        "description": "Voer de aanmeldgegevens van je [eWeLink-account]({ewelink_url}) in",
+        "data": {
+          "username": "E-mailadres of telefoonnummer (voor de DIY-modus mag je iets willekeurigs invullen)",
+          "password": "Wachtwoord (laat leeg voor de DIY-modus)",
+          "country_code": "Landcode (laat leeg voor automatische selectie)"
+        }
+      }
+    }
+  },
+  "options": {
+    "step": {
+      "init": {
+        "data": {
+          "mode": "Modus (automatisch wordt aanbevolen voor de meeste gebruikers)",
+          "homes": "Woningen (laat leeg om de actieve woning in de mobiele app te gebruiken)",
+          "debug": "Foutopsporingspagina (link in de melding en het logboek)"
+        }
+      }
+    }
+  },
+  "system_health": {
+    "info": {
+      "version": "Versie",
+      "cloud_online": "Online cloudapparaten",
+      "local_online": "Online lokale apparaten",
+      "debug": "Foutopsporingspagina"
+    }
+  }
+}
