@@ -102,6 +102,7 @@ class XAlarmSettingNumber(XEntity, NumberEntity):
     async def async_set_native_value(self, value: float) -> None:
         setting = dict(self.device["params"].get("alarmSetting", {}))
         setting[self.field] = int(value)
+        setting["test"] = False  # don't start the siren
         await self.ewelink.send(self.device, {"alarmSetting": setting})
 
 
