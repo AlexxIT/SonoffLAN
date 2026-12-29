@@ -2935,3 +2935,46 @@ def test_hydro_duo():
     sensor: XSensor = next(e for e in entities if e.uid == "time_total_a")
     assert sensor.state == 2
     assert sensor.native_unit_of_measurement == UnitOfTime.MINUTES
+
+
+def test_alarm_setting_cloud_update():
+    # https://github.com/AlexxIT/SonoffLAN/issues/1949
+    setting = {
+        "duration": 10,
+        "test": False,
+        "alertSound": "alarm0",
+        "voice": True,
+        "volume": 2,
+        "light": True,
+    }
+    reg, entities = init({"extra": {"uiid": 7056}, "params": {"alarmSetting": setting}})
+
+    def cloud_update(**kwargs):
+        reg.cloud_update({"deviceid": DEVICEID, "params": {"alarmSetting": kwargs}})
+
+    button = next(e for e in entities if e.uid == "allarme")
+    duration = next(e for e in entities if e.uid == "alarm_duration")
+    volume = next(e for e in entities if e.uid == "alarm_volume")
+    light = next(e for e in entities if e.uid == "alarm_light")
+
+    # settings changed in the eWeLink app, only part of them in the message
+    cloud_update(duration=3, volume=0)
+    assert duration.state == 3
+    assert volume.state == 0
+    assert light.state == "on"
+
+    # siren should start with new settings
+    _, params = reg.call(button.async_press())
+    assert params == {
+        "alarmSetting": {**setting, "duration": 3, "volume": 0, "test": True}
+    }
+
+    # change of settings while siren is active shouldn't start it again
+    cloud_update(test=True)
+    _, params = reg.call(volume.async_set_native_value(1))
+    assert params == {"alarmSetting": {**setting, "duration": 3, "volume": 1}}
+
+    _, params = reg.call(light.async_turn_off())
+    assert params == {
+        "alarmSetting": {**setting, "duration": 3, "volume": 0, "light": False}
+    }

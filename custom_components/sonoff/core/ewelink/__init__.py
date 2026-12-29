@@ -242,6 +242,12 @@ class XRegistry(XRegistryBase):
         if "sledOnline" in params:
             device["params"]["sledOnline"] = params["sledOnline"]
 
+        # SNZB-09P entities send the whole nested dict, so keep it up to date
+        if "alarmSetting" in params:
+            setting = device["params"].get("alarmSetting", {}) | params["alarmSetting"]
+            device["params"]["alarmSetting"] = setting
+            params = params | {"alarmSetting": setting}
+
         self.dispatcher_send(did, params)
 
     def local_update(self, msg: dict):

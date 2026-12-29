@@ -202,6 +202,7 @@ class XAlarmSettingSwitch(XEntity, SwitchEntity):
     async def internal_send(self, value: bool):
         setting = dict(self.device["params"].get("alarmSetting", {}))
         setting[self.field] = value
+        setting["test"] = False  # don't start the siren
         await self.ewelink.send(self.device, {"alarmSetting": setting})
 
     async def async_turn_on(self, *args, **kwargs):
