@@ -39,7 +39,7 @@ class XSwitches(XEntity, SwitchEntity):
 
         try:
             self._attr_name = device["tags"]["ck_channel_name"][str(self.channel)]
-        except KeyError:
+        except (KeyError, TypeError):
             pass
         # backward compatibility
         self._attr_unique_id = f"{device['deviceid']}_{self.channel + 1}"

@@ -33,7 +33,7 @@ class XSelectStartup(XEntity, SelectEntity):
 
         try:
             self._attr_name = device["tags"]["ck_channel_name"][str(self.channel)]
-        except KeyError:
+        except (KeyError, TypeError):
             pass
 
         # backward compatibility

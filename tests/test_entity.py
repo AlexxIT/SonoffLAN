@@ -207,6 +207,25 @@ def test_switch_2ch():
     assert switch2.state == "on"
 
 
+def test_channel_names_list():
+    entities = get_entitites(
+        {
+            "extra": {"uiid": 210},
+            "params": {
+                "switches": [{"switch": "on", "outlet": 0}],
+                "configure": [{"startup": "off", "outlet": 0}],
+            },
+            "tags": {"ck_channel_name": []},
+        }
+    )
+
+    switch = next(e for e in entities if isinstance(e, XSwitches))
+    startup = next(e for e in entities if isinstance(e, XSelectStartup))
+    assert switch.name == startup.name == "Device1"
+    assert switch.state == "on"
+    assert startup.current_option == "off"
+
+
 def test_fan():
     entities = get_entitites(
         {
