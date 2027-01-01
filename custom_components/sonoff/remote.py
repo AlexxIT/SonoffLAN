@@ -2,11 +2,7 @@ import asyncio
 import logging
 from typing import Union
 
-from homeassistant.components.remote import (
-    ATTR_DELAY_SECS,
-    DEFAULT_DELAY_SECS,
-    RemoteEntity,
-)
+from homeassistant.components.remote import DEFAULT_DELAY_SECS, RemoteEntity
 from homeassistant.const import ATTR_COMMAND
 from homeassistant.helpers.entity import Entity
 
@@ -157,7 +153,7 @@ class XRemote(XEntity, RemoteEntity):
         return available
 
     async def async_send_command(self, command, **kwargs):
-        delay = kwargs.get(ATTR_DELAY_SECS, DEFAULT_DELAY_SECS)
+        delay = kwargs.get("delay_secs", DEFAULT_DELAY_SECS)
         for i, channel in enumerate(command):
             if i:
                 await asyncio.sleep(delay)

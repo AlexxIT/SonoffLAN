@@ -1,5 +1,7 @@
 DOMAIN = "sonoff"
 
+ATTR_LAST_TRIGGERED = "last_triggered"
+
 CONF_APPID = "appid"
 CONF_APPSECRET = "appsecret"
 CONF_DEBUG = "debug"

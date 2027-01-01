@@ -7,7 +7,6 @@ from typing import Union
 from homeassistant.components.binary_sensor import BinarySensorDeviceClass
 from homeassistant.components.fan import FanEntity, FanEntityFeature
 from homeassistant.components.light import ColorMode, LightEntity
-from homeassistant.components.script import ATTR_LAST_TRIGGERED
 from homeassistant.components.sensor import SensorDeviceClass, SensorStateClass
 from homeassistant.components.switch import SwitchEntity
 from homeassistant.const import (
@@ -697,6 +696,18 @@ def test_rfbridge_button_override_without_timeout():
     assert button.name == "Button A"
 
 
+def test_remote_send_command_delay(monkeypatch):
+    delays = []
+
+    async def record_delay(seconds):
+        delays.append(seconds)
+
+    monkeypatch.setattr(asyncio, "sleep", record_delay)
+    bridge = SimpleNamespace(ewelink=DummyRegistry(), device={})
+    await_(remote.XRemote.async_send_command(bridge, ["1", "2"], delay_secs=0.25))
+    assert delays == [0.25]
+
+
 def test_remote_sensor_restore_uses_total_seconds():
     sensor = XRemoteSensor(
         DummyRegistry(),
@@ -709,7 +720,7 @@ def test_remote_sensor_restore_uses_total_seconds():
     async def async_get_last_state():
         return SimpleNamespace(
             state=STATE_ON,
-            attributes={ATTR_LAST_TRIGGERED: old_trigger},
+            attributes={"last_triggered": old_trigger},
         )
 
     sensor.async_get_last_state = async_get_last_state
