@@ -4,13 +4,12 @@ from homeassistant.components.binary_sensor import (
     BinarySensorDeviceClass,
     BinarySensorEntity,
 )
-from homeassistant.components.script import ATTR_LAST_TRIGGERED
 from homeassistant.const import STATE_ON
 from homeassistant.helpers.entity import DeviceInfo
 from homeassistant.helpers.restore_state import RestoreEntity
 from homeassistant.util import dt
 
-from .core.const import DOMAIN
+from .core.const import ATTR_LAST_TRIGGERED, DOMAIN
 from .core.entity import XEntity
 from .core.ewelink import SIGNAL_ADD_ENTITIES, XRegistry
 
